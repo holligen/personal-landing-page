@@ -13,7 +13,7 @@ Designed with an editorial + technical aesthetic, the site compiles templates an
   - **Quantitative Impact Strip:** High-signal metrics bar.
   - **About & Values:** Markdown-rendered personal narrative and core engineering principles.
   - **Career Timeline:** Structured Work Experience and Education entries with Markdown highlights.
-  - **Technical Capabilities & Credentials:** Categorized skill matrix alongside certifications and degrees (e.g., GCP Certified).
+  - **Technical Capabilities & Credentials:** Categorized skill matrix alongside certifications and degrees (e.g., GCP/AWS/etc certifications).
   - **Projects & Case Studies (`/projects/{slug}`):** Filterable project grid (`All`, `Featured`, and technology tags) with dedicated Markdown case-study pages.
   - **Field Leadership, Conferences & Training:** On-site customer consultations, conference representation, and workshops.
   - **Writing, Research & Field Notes (`/writing/{slug}`):** Articles, Master's thesis summary, and technical field notes with dedicated detail views.
