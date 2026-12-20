@@ -1,0 +1,622 @@
+package view
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/holligen/personal-landing-page/internal/markdown"
+	"github.com/holligen/personal-landing-page/internal/store"
+)
+
+type AdminMessagesData struct {
+	Messages  []store.ContactMessage
+	Counts    store.MessageCounts
+	Filter    string
+	CSRFToken string
+}
+
+type AdminProjectsData struct {
+	Projects    []store.Project
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminProjectFormData struct {
+	Project     store.Project
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminProfileData struct {
+	Profile     store.Profile
+	UnreadCount int
+	CSRFToken   string
+	Saved       bool
+	Error       string
+}
+
+templ DragHandleControls(idx, total int, label string) {
+	<span class="drag-handle" title="Click and drag to reorder" aria-hidden="true">&#x283F;</span>
+	<div style="display:flex; flex-direction:column; gap:0.15rem;">
+		<button
+			type="button"
+			class="btn btn-ghost"
+			style="padding:0.1rem 0.4rem; font-size:0.7rem; line-height:1.1;"
+			data-move-dir="-1"
+			disabled?={ idx == 0 }
+			aria-label={ "Move " + label + " up" }
+		>
+			&uarr;
+		</button>
+		<button
+			type="button"
+			class="btn btn-ghost"
+			style="padding:0.1rem 0.4rem; font-size:0.7rem; line-height:1.1;"
+			data-move-dir="1"
+			disabled?={ idx == total-1 }
+			aria-label={ "Move " + label + " down" }
+		>
+			&darr;
+		</button>
+	</div>
+}
+
+templ AdminLoginPage(errMsg string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>Admin Sign In</title>
+			<link rel="stylesheet" href={ assetURL("/static/css/site.css") }/>
+			<script src={ assetURL("/static/js/theme.js") }></script>
+		</head>
+		<body>
+			<div class="login-wrap">
+				<div class="form-card">
+					<p class="section-kicker">Admin CMS</p>
+					<h1 class="section-title" style="margin-bottom:1.5rem;">Sign in</h1>
+					if errMsg != "" {
+						<div class="alert alert-error" role="alert">{ errMsg }</div>
+					}
+					<form method="POST" action="/admin/login">
+						<div class="form-group">
+							<label class="form-label" for="username">Username</label>
+							<input class="form-input" id="username" name="username" type="text" required autocomplete="username"/>
+						</div>
+						<div class="form-group">
+							<label class="form-label" for="password">Password</label>
+							<input class="form-input" id="password" name="password" type="password" required autocomplete="current-password"/>
+						</div>
+						<button type="submit" class="btn btn-primary" style="width:100%;">Sign In</button>
+					</form>
+					<p class="form-help" style="margin-top:1.25rem; text-align:center;">
+						<a href="/">&larr; Return to website</a>
+					</p>
+				</div>
+			</div>
+		</body>
+	</html>
+}
+
+templ AdminMessagesPage(data AdminMessagesData) {
+	@AdminLayout("Inbox", "messages", data.CSRFToken, data.Counts.Unread) {
+		<div class="admin-toolbar">
+			<div>
+				<p class="section-kicker">Contact Submissions</p>
+				<h1 class="section-title">Inbox</h1>
+			</div>
+		</div>
+		@AdminMessagesList(data.Messages, data.Counts, data.Filter)
+	}
+}
+
+templ AdminMessagesRegionWithNavOOB(messages []store.ContactMessage, counts store.MessageCounts, filter string) {
+	@AdminMessagesList(messages, counts, filter)
+	@AdminInboxNavLink(true, counts.Unread, true)
+}
+
+templ AdminMessagesList(messages []store.ContactMessage, counts store.MessageCounts, filter string) {
+	<div id="admin-messages-region">
+		<nav class="tag-filter" aria-label="Filter contact messages">
+			<a
+				href="/admin/messages?status=all"
+				class={ "tag-pill", templ.KV("active", filter == "all" || filter == "") }
+				if filter == "all" || filter == "" {
+					aria-current="true"
+				}
+				hx-get="/admin/messages?status=all"
+				hx-target="#admin-messages-region"
+				hx-swap="outerHTML"
+				hx-push-url="true"
+			>
+				All ({ fmt.Sprintf("%d", counts.All) })
+			</a>
+			<a
+				href="/admin/messages?status=unread"
+				class={ "tag-pill", templ.KV("active", filter == "unread") }
+				if filter == "unread" {
+					aria-current="true"
+				}
+				hx-get="/admin/messages?status=unread"
+				hx-target="#admin-messages-region"
+				hx-swap="outerHTML"
+				hx-push-url="true"
+			>
+				Unread ({ fmt.Sprintf("%d", counts.Unread) })
+			</a>
+			<a
+				href="/admin/messages?status=read"
+				class={ "tag-pill", templ.KV("active", filter == "read") }
+				if filter == "read" {
+					aria-current="true"
+				}
+				hx-get="/admin/messages?status=read"
+				hx-target="#admin-messages-region"
+				hx-swap="outerHTML"
+				hx-push-url="true"
+			>
+				Read ({ fmt.Sprintf("%d", counts.Read) })
+			</a>
+			<a
+				href="/admin/messages?status=archived"
+				class={ "tag-pill", templ.KV("active", filter == "archived") }
+				if filter == "archived" {
+					aria-current="true"
+				}
+				hx-get="/admin/messages?status=archived"
+				hx-target="#admin-messages-region"
+				hx-swap="outerHTML"
+				hx-push-url="true"
+			>
+				Archived ({ fmt.Sprintf("%d", counts.Archived) })
+			</a>
+		</nav>
+		if len(messages) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No contact messages in this view.</p>
+			</div>
+		} else {
+			<div class="admin-list">
+				for _, m := range messages {
+					@AdminMessageCard(m, filter)
+				}
+			</div>
+		}
+	</div>
+}
+
+templ AdminMessageCard(m store.ContactMessage, activeFilter string) {
+	<article class={ "admin-card", templ.KV("unread", m.Status == "unread") } id={ fmt.Sprintf("msg-%d", m.ID) }>
+		<div class="admin-card-top">
+			<div>
+				<div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+					<strong>{ m.Name }</strong>
+					<a class="mono" style="font-size:0.84rem; color:var(--text-muted);" href={ templ.SafeURL("mailto:" + m.Email) }>{ m.Email }</a>
+					<span class={ "badge", templ.KV("badge-muted", m.Status != "unread") }>{ m.Status }</span>
+				</div>
+				if m.Subject != "" {
+					<div style="font-weight:500; margin-top:0.35rem;">{ m.Subject }</div>
+				}
+				<div class="mono" style="font-size:0.75rem; color:var(--text-faint); margin-top:0.2rem;">
+					{ m.CreatedAt.Format("2006-01-02 15:04 UTC") }
+				</div>
+			</div>
+			<div class="admin-card-actions">
+				if m.Status == "unread" {
+					<button
+						type="button"
+						class="btn btn-ghost"
+						hx-post={ fmt.Sprintf("/admin/messages/%d/status?status=read&filter=%s", m.ID, url.QueryEscape(activeFilter)) }
+						hx-target="#admin-messages-region"
+						hx-swap="outerHTML"
+					>
+						Mark Read
+					</button>
+				} else {
+					<button
+						type="button"
+						class="btn btn-ghost"
+						hx-post={ fmt.Sprintf("/admin/messages/%d/status?status=unread&filter=%s", m.ID, url.QueryEscape(activeFilter)) }
+						hx-target="#admin-messages-region"
+						hx-swap="outerHTML"
+					>
+						Mark Unread
+					</button>
+				}
+				if m.Status != "archived" {
+					<button
+						type="button"
+						class="btn btn-ghost"
+						hx-post={ fmt.Sprintf("/admin/messages/%d/status?status=archived&filter=%s", m.ID, url.QueryEscape(activeFilter)) }
+						hx-target="#admin-messages-region"
+						hx-swap="outerHTML"
+					>
+						Archive
+					</button>
+				}
+				<button
+					type="button"
+					class="btn btn-danger"
+					hx-delete={ fmt.Sprintf("/admin/messages/%d?filter=%s", m.ID, url.QueryEscape(activeFilter)) }
+					hx-target="#admin-messages-region"
+					hx-swap="outerHTML"
+					hx-confirm="Delete this contact message permanently?"
+				>
+					Delete
+				</button>
+			</div>
+		</div>
+		<p style="margin:0.75rem 0 0 0; white-space:pre-wrap; color:var(--text-muted);">{ m.Message }</p>
+	</article>
+}
+
+templ AdminProjectsPage(data AdminProjectsData) {
+	@AdminLayout("Projects", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Portfolio CMS</p>
+				<h1 class="section-title">Projects &amp; Case Studies</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag projects by the handle (<strong>&#x283F;</strong>) to set their display order.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="projects-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/projects/new">+ New Project</a>
+			</div>
+		</div>
+		@AdminProjectsList(data.Projects)
+	}
+}
+
+templ AdminProjectsList(projects []store.Project) {
+	<div id="projects-sortable-region">
+		if len(projects) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No projects yet. Create your first case study.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/projects/reorder"
+				data-region-id="projects-sortable-region"
+				data-status-id="projects-save-status"
+			>
+				for idx, p := range projects {
+					@AdminProjectRow(p, idx, len(projects))
+				}
+			</div>
+		}
+	</div>
+}
+
+templ AdminProjectRow(p store.Project, idx, total int) {
+	<article
+		class={ "sortable-row", templ.KV("is-hidden", !p.Published) }
+		id={ fmt.Sprintf("project-row-%d", p.ID) }
+		draggable="true"
+		data-item-id={ fmt.Sprintf("%d", p.ID) }
+	>
+		<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+			@DragHandleControls(idx, total, p.Title)
+			<div style="min-width:0;">
+				<div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+					<strong>{ p.Title }</strong>
+					if p.Published {
+						<span class="badge badge-success">Published</span>
+					} else {
+						<span class="badge badge-muted">Draft</span>
+					}
+					if p.Featured {
+						<span class="badge">Featured</span>
+					}
+				</div>
+				<div class="mono" style="font-size:0.78rem; color:var(--text-faint); margin-top:0.25rem;">
+					/projects/{ p.Slug } · { p.Timeframe }
+				</div>
+				<p style="margin:0.4rem 0 0 0; color:var(--text-muted); font-size:0.9rem;">{ p.Summary }</p>
+			</div>
+		</div>
+		<div class="admin-card-actions">
+			<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/projects/%d/edit", p.ID)) }>Edit</a>
+			<button
+				type="button"
+				class="btn btn-ghost"
+				hx-post={ fmt.Sprintf("/admin/projects/%d/toggle-published", p.ID) }
+				hx-target="#projects-sortable-region"
+				hx-swap="outerHTML"
+			>
+				if p.Published {
+					Unpublish
+				} else {
+					Publish
+				}
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost"
+				hx-post={ fmt.Sprintf("/admin/projects/%d/toggle-featured", p.ID) }
+				hx-target="#projects-sortable-region"
+				hx-swap="outerHTML"
+			>
+				if p.Featured {
+					Unfeature
+				} else {
+					Feature
+				}
+			</button>
+			<button
+				type="button"
+				class="btn btn-danger"
+				hx-delete={ fmt.Sprintf("/admin/projects/%d", p.ID) }
+				hx-target="#projects-sortable-region"
+				hx-swap="outerHTML"
+				hx-confirm="Delete this project permanently?"
+			>
+				Delete
+			</button>
+		</div>
+	</article>
+}
+
+templ AdminProjectFormPage(data AdminProjectFormData) {
+	@AdminLayout("Edit Project", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/projects">&larr; Back to Projects</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Project
+					} else {
+						Edit Project
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form
+				method="POST"
+				action={ templ.SafeURL(projectFormAction(data)) }
+				enctype="multipart/form-data"
+			>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="title">Title *</label>
+						<input class="form-input" id="title" name="title" type="text" required value={ data.Project.Title }/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="slug">URL Slug *</label>
+						<input class="form-input mono" id="slug" name="slug" type="text" required value={ data.Project.Slug } placeholder="my-case-study"/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="role">Role</label>
+						<input class="form-input" id="role" name="role" type="text" value={ data.Project.Role } placeholder="Lead Systems Engineer"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="timeframe">Timeframe</label>
+						<input class="form-input" id="timeframe" name="timeframe" type="text" value={ data.Project.Timeframe } placeholder="2025 – 2026"/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="summary">Summary *</label>
+					<textarea class="form-textarea" style="min-height:80px;" id="summary" name="summary" required>{ data.Project.Summary }</textarea>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="tags">Tags (comma-separated)</label>
+					<input class="form-input" id="tags" name="tags" type="text" value={ strings.Join(data.Project.Tags, ", ") } placeholder="Go, HTMX, SQLite"/>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="repo_url">Repository URL</label>
+						<input class="form-input" id="repo_url" name="repo_url" type="url" value={ data.Project.RepoURL } placeholder="https://github.com/..."/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="live_url">Live / Reference URL</label>
+						<input class="form-input" id="live_url" name="live_url" type="url" value={ data.Project.LiveURL } placeholder="https://..."/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="cover_image">Cover Image (JPEG, PNG, WebP — max 5MB)</label>
+					if data.Project.CoverImagePath != "" {
+						<img src={ data.Project.CoverImagePath } alt="Current cover" style="max-height:140px; border-radius:6px; margin-bottom:0.6rem; border:1px solid var(--border);"/>
+						<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer; font-size:0.86rem; margin-bottom:0.6rem; color:var(--text-muted);">
+							<input type="checkbox" name="remove_cover" value="1"/>
+							<span>Remove current cover image</span>
+						</label>
+					}
+					<input class="form-input" id="cover_image" name="cover_image" type="file" accept="image/jpeg,image/png,image/webp"/>
+				</div>
+				<div class="form-group" style="display:flex; gap:1.5rem; align-items:center;">
+					<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer;">
+						<input type="checkbox" name="published" value="1" checked?={ data.Project.Published }/>
+						<span>Published</span>
+					</label>
+					<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer;">
+						<input type="checkbox" name="featured" value="1" checked?={ data.Project.Featured }/>
+						<span>Featured</span>
+					</label>
+				</div>
+				<div class="form-group">
+					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+						<label class="form-label" style="margin:0;" for="body_md">Case Study Body (Markdown)</label>
+						<button
+							type="button"
+							class="btn btn-ghost"
+							hx-post="/admin/preview"
+							hx-include="#body_md"
+							hx-target="#md-preview"
+							hx-swap="innerHTML"
+						>
+							Refresh Preview
+						</button>
+					</div>
+					<textarea class="form-textarea mono-editor" id="body_md" name="body_md">{ data.Project.BodyMD }</textarea>
+				</div>
+				<div class="form-group">
+					<span class="form-label">Markdown Preview</span>
+					<div class="preview-pane prose" id="md-preview">
+						@templ.Raw(markdown.Render(data.Project.BodyMD))
+					</div>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Project</button>
+					<a class="btn btn-secondary" href="/admin/projects">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+func projectFormAction(data AdminProjectFormData) string {
+	if data.IsNew {
+		return "/admin/projects"
+	}
+	return fmt.Sprintf("/admin/projects/%d", data.Project.ID)
+}
+
+templ AdminProfilePage(data AdminProfileData) {
+	@AdminLayout("Profile", "profile", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<p class="section-kicker">Personal Brand</p>
+				<h1 class="section-title">Profile, Bio, Portrait &amp; Resume</h1>
+			</div>
+		</div>
+		if data.Saved {
+			<div class="alert alert-success">Profile saved successfully.</div>
+		}
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action="/admin/profile" enctype="multipart/form-data">
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="name">Name *</label>
+						<input class="form-input" id="name" name="name" type="text" required value={ data.Profile.Name }/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="tagline">Tagline / Role *</label>
+						<input class="form-input" id="tagline" name="tagline" type="text" required value={ data.Profile.Tagline }/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="location">Location</label>
+						<input class="form-input" id="location" name="location" type="text" value={ data.Profile.Location }/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="availability">Availability Pill</label>
+						<input class="form-input" id="availability" name="availability" type="text" value={ data.Profile.Availability }/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="hero_intro">Hero Intro *</label>
+					<textarea class="form-textarea" style="min-height:85px;" id="hero_intro" name="hero_intro" required>{ data.Profile.HeroIntro }</textarea>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="portrait">Portrait Photo (JPEG, PNG, WebP — max 5MB)</label>
+						<img src={ portraitURL(data.Profile) } alt="Current portrait" style="width:120px; height:150px; object-fit:cover; border-radius:6px; margin-bottom:0.6rem; border:1px solid var(--border);"/>
+						if data.Profile.PortraitPath != "" {
+							<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer; font-size:0.86rem; margin-bottom:0.6rem; color:var(--text-muted);">
+								<input type="checkbox" name="remove_portrait" value="1"/>
+								<span>Remove uploaded portrait (revert to placeholder)</span>
+							</label>
+						}
+						<input class="form-input" id="portrait" name="portrait" type="file" accept="image/jpeg,image/png,image/webp"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="resume_pdf">Downloadable Resume (PDF — max 5MB)</label>
+						if data.Profile.ResumePath != "" {
+							<div style="margin-bottom:0.6rem; font-size:0.9rem;">
+								<a href="/resume.pdf" target="_blank" rel="noopener">View current /resume.pdf &nearr;</a>
+							</div>
+							<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer; font-size:0.86rem; margin-bottom:0.6rem; color:var(--text-muted);">
+								<input type="checkbox" name="remove_resume" value="1"/>
+								<span>Remove current resume PDF</span>
+							</label>
+						} else {
+							<p class="form-help" style="margin-top:0; margin-bottom:0.6rem;">Upload a PDF to enable the Resume link in your site header and hero.</p>
+						}
+						<input class="form-input" id="resume_pdf" name="resume_pdf" type="file" accept="application/pdf"/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="bio_md">About Bio (Markdown)</label>
+					<textarea class="form-textarea mono-editor" style="min-height:160px;" id="bio_md" name="bio_md">{ data.Profile.BioMD }</textarea>
+				</div>
+				<div class="form-group">
+					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
+						<span class="form-label" style="margin:0;">Core Values (click and drag &#x283F; to reorder)</span>
+						<button type="button" class="btn btn-ghost" data-add-template="tpl-value-row" data-target-list="profile-values-list">+ Add Value</button>
+					</div>
+					<div class="sortable-list" id="profile-values-list" data-form-sortable="1">
+						for idx, v := range data.Profile.Values {
+							<div class="sortable-row" draggable="true">
+								<div style="display:flex; align-items:center; gap:0.75rem; flex:1; flex-wrap:wrap;">
+									@DragHandleControls(idx, len(data.Profile.Values), v.Title)
+									<input class="form-input" style="flex:1; min-width:180px;" type="text" name="value_title" value={ v.Title } placeholder="Value Title"/>
+									<input class="form-input" style="flex:2; min-width:240px;" type="text" name="value_desc" value={ v.Description } placeholder="Short description"/>
+								</div>
+								<button type="button" class="btn btn-danger" data-remove-row="1">Remove</button>
+							</div>
+						}
+					</div>
+					<template id="tpl-value-row">
+						<div class="sortable-row" draggable="true">
+							<div style="display:flex; align-items:center; gap:0.75rem; flex:1; flex-wrap:wrap;">
+								@DragHandleControls(0, 1, "value")
+								<input class="form-input" style="flex:1; min-width:180px;" type="text" name="value_title" placeholder="Value Title"/>
+								<input class="form-input" style="flex:2; min-width:240px;" type="text" name="value_desc" placeholder="Short description"/>
+							</div>
+							<button type="button" class="btn btn-danger" data-remove-row="1">Remove</button>
+						</div>
+					</template>
+				</div>
+				<div class="form-group">
+					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.55rem;">
+						<span class="form-label" style="margin:0;">Social Links (click and drag &#x283F; to reorder — http://, https://, or mailto:)</span>
+						<button type="button" class="btn btn-ghost" data-add-template="tpl-link-row" data-target-list="profile-links-list">+ Add Social Link</button>
+					</div>
+					<div class="sortable-list" id="profile-links-list" data-form-sortable="1">
+						for idx, l := range data.Profile.Links {
+							<div class="sortable-row" draggable="true">
+								<div style="display:flex; align-items:center; gap:0.75rem; flex:1; flex-wrap:wrap;">
+									@DragHandleControls(idx, len(data.Profile.Links), l.Label)
+									<input class="form-input" style="flex:1; min-width:150px;" type="text" name="link_label" value={ l.Label } placeholder="GitHub"/>
+									<input class="form-input" style="flex:2; min-width:240px;" type="text" name="link_url" value={ l.URL } placeholder="https://github.com/..."/>
+								</div>
+								<button type="button" class="btn btn-danger" data-remove-row="1">Remove</button>
+							</div>
+						}
+					</div>
+					<template id="tpl-link-row">
+						<div class="sortable-row" draggable="true">
+							<div style="display:flex; align-items:center; gap:0.75rem; flex:1; flex-wrap:wrap;">
+								@DragHandleControls(0, 1, "link")
+								<input class="form-input" style="flex:1; min-width:150px;" type="text" name="link_label" placeholder="GitHub"/>
+								<input class="form-input" style="flex:2; min-width:240px;" type="text" name="link_url" placeholder="https://github.com/..."/>
+							</div>
+							<button type="button" class="btn btn-danger" data-remove-row="1">Remove</button>
+						</div>
+					</template>
+				</div>
+				<button type="submit" class="btn btn-primary">Save Profile</button>
+			</form>
+		</div>
+	}
+}

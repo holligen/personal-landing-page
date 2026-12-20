@@ -1,0 +1,186 @@
+package view
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/holligen/personal-landing-page/internal/store"
+	"github.com/holligen/personal-landing-page/static"
+)
+
+type NavItem struct {
+	Label string
+	Href  string
+}
+
+func BuildNavItems(sections []store.PageSection) []NavItem {
+	var items []NavItem
+	for _, s := range sections {
+		if !s.Enabled || !s.ShowInNav {
+			continue
+		}
+		label := strings.TrimSpace(s.NavLabel)
+		if label == "" {
+			label = strings.TrimSpace(s.Title)
+		}
+		if label == "" {
+			continue
+		}
+		href := "/#" + s.Slug
+		if s.Kind == "hero" {
+			href = "/"
+		}
+		items = append(items, NavItem{Label: label, Href: href})
+	}
+	return items
+}
+
+func assetURL(path string) string {
+	return path + "?v=" + static.Version()
+}
+
+func isExternalHTTP(raw string) bool {
+	lower := strings.ToLower(strings.TrimSpace(raw))
+	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+}
+
+templ SocialLinkAnchor(link store.SocialLink, withArrow bool) {
+	if isExternalHTTP(link.URL) {
+		<a href={ templ.SafeURL(link.URL) } target="_blank" rel="noopener noreferrer">
+			{ link.Label }
+			if withArrow {
+				&nearr;
+			}
+		</a>
+	} else {
+		<a href={ templ.SafeURL(link.URL) }>{ link.Label }</a>
+	}
+}
+
+templ BaseLayout(title, description string, profile store.Profile, navItems []NavItem) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+			<meta name="description" content={ description }/>
+			<meta property="og:title" content={ title }/>
+			<meta property="og:description" content={ description }/>
+			<meta property="og:type" content="website"/>
+			<link rel="stylesheet" href={ assetURL("/static/css/site.css") }/>
+			<script src={ assetURL("/static/js/theme.js") }></script>
+			<script src={ assetURL("/static/js/htmx.min.js") } defer></script>
+		</head>
+		<body>
+			<header class="site-header">
+				<div class="container header-inner">
+					<a
+						class="brand"
+						href="/"
+						hx-get="/"
+						hx-target="#main-content"
+						hx-swap="innerHTML show:window:top"
+						hx-push-url="true"
+					>
+						<span class="brand-mark" aria-hidden="true"></span>
+						<span>{ profile.Name }</span>
+					</a>
+					<nav class="site-nav" aria-label="Primary">
+						for _, item := range navItems {
+							<a href={ templ.SafeURL(item.Href) }>{ item.Label }</a>
+						}
+						if profile.ResumePath != "" {
+							<a href="/resume.pdf" target="_blank" rel="noopener">Resume</a>
+						}
+						<button
+							type="button"
+							class="theme-toggle"
+							id="theme-toggle"
+							aria-label="Toggle color theme"
+						>
+							<span id="theme-label">Theme</span>
+						</button>
+					</nav>
+				</div>
+			</header>
+			<main id="main-content">
+				{ children... }
+			</main>
+			<footer class="site-footer">
+				<div class="container footer-inner">
+					// <span>&copy; { profile.Name } · Built with Go, a-h/templ, &amp; HTMX</span>
+					<span>&copy; Noah Holliger · Built with Go, a-h/templ, &amp; HTMX</span>
+					<div style="display:flex; gap:1.25rem; align-items:center;">
+						for _, link := range profile.Links {
+							@SocialLinkAnchor(link, false)
+						}
+						<a href="/admin">Admin</a>
+					</div>
+				</div>
+			</footer>
+		</body>
+	</html>
+}
+
+templ AdminInboxNavLink(active bool, unreadCount int, oob bool) {
+	<a
+		id="admin-inbox-nav"
+		href="/admin/messages"
+		class={ templ.KV("active", active) }
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
+		Inbox
+		if unreadCount > 0 {
+			<span class="badge">{ fmt.Sprintf("%d", unreadCount) }</span>
+		}
+	</a>
+}
+
+templ AdminLayout(title, activeTab, csrfToken string, unreadCount int) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title } — Admin</title>
+			<link rel="stylesheet" href={ assetURL("/static/css/site.css") }/>
+			<script src={ assetURL("/static/js/theme.js") }></script>
+			<script src={ assetURL("/static/js/htmx.min.js") } defer></script>
+			<script src={ assetURL("/static/js/admin-sections.js") } defer></script>
+		</head>
+		<body hx-headers={ fmt.Sprintf(`{"X-CSRF-Token": %q}`, csrfToken) }>
+			<div class="admin-shell">
+				<header class="admin-header">
+					<div class="container admin-header-inner">
+						<div style="display:flex; align-items:center; gap:1.5rem; flex-wrap:wrap;">
+							<a class="brand" href="/admin/sections">
+								<span class="brand-mark" aria-hidden="true"></span>
+								<span>Admin CMS</span>
+							</a>
+							<nav class="admin-nav" aria-label="Admin">
+								@AdminInboxNavLink(activeTab == "messages", unreadCount, false)
+								<a href="/admin/sections" class={ templ.KV("active", activeTab == "sections") }>Page Sections</a>
+								<a href="/admin/profile" class={ templ.KV("active", activeTab == "profile") }>Profile</a>
+							</nav>
+						</div>
+						<div style="display:flex; align-items:center; gap:0.75rem;">
+							<a class="btn btn-ghost" href="/" target="_blank">View Site &nearr;</a>
+							<form method="POST" action="/admin/logout" style="margin:0;">
+								<input type="hidden" name="csrf_token" value={ csrfToken }/>
+								<button type="submit" class="btn btn-ghost">Sign out</button>
+							</form>
+						</div>
+					</div>
+				</header>
+				<main class="admin-main">
+					<div class="container">
+						{ children... }
+					</div>
+				</main>
+			</div>
+		</body>
+	</html>
+}

@@ -1,0 +1,1 @@
+ALTER TABLE profile ADD COLUMN resume_path TEXT NOT NULL DEFAULT '';

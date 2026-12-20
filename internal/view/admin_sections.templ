@@ -1,0 +1,1339 @@
+package view
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/holligen/personal-landing-page/internal/markdown"
+	"github.com/holligen/personal-landing-page/internal/store"
+)
+
+type AdminSectionsData struct {
+	Sections    []store.PageSection
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminSectionFormData struct {
+	Section     store.PageSection
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminImpactData struct {
+	Items       []store.ImpactMetric
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminImpactFormData struct {
+	Item        store.ImpactMetric
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminTimelineData struct {
+	Items       []store.TimelineItem
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminTimelineFormData struct {
+	Item        store.TimelineItem
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminSkillsData struct {
+	Groups      []store.SkillGroup
+	Credentials []store.Credential
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminSkillGroupFormData struct {
+	Group       store.SkillGroup
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminCredentialFormData struct {
+	Cred        store.Credential
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminWritingData struct {
+	Posts       []store.WritingPost
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminWritingFormData struct {
+	Post        store.WritingPost
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminSpeakingData struct {
+	Items       []store.SpeakingItem
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminSpeakingFormData struct {
+	Item        store.SpeakingItem
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+type AdminTestimonialsData struct {
+	Items       []store.Testimonial
+	UnreadCount int
+	CSRFToken   string
+}
+
+type AdminTestimonialFormData struct {
+	Item        store.Testimonial
+	IsNew       bool
+	UnreadCount int
+	CSRFToken   string
+	Error       string
+}
+
+func sectionContentManageLink(kind string) (string, string) {
+	switch kind {
+	case "hero", "about":
+		return "Edit Profile & Bio", "/admin/profile"
+	case "impact":
+		return "Manage Metrics", "/admin/impact"
+	case "experience":
+		return "Manage Timeline", "/admin/experience"
+	case "skills":
+		return "Manage Capabilities", "/admin/skills"
+	case "projects":
+		return "Manage Projects", "/admin/projects"
+	case "writing":
+		return "Manage Writing", "/admin/writing"
+	case "speaking":
+		return "Manage Field & Speaking", "/admin/speaking"
+	case "testimonials":
+		return "Manage Endorsements", "/admin/testimonials"
+	default:
+		return "", ""
+	}
+}
+
+// ============================================================================
+// Page Sections Builder
+// ============================================================================
+templ AdminSectionsPage(data AdminSectionsData) {
+	@AdminLayout("Page Sections", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<p class="section-kicker">Layout &amp; Navigation Builder</p>
+				<h1 class="section-title">Page Sections</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.4rem;">
+					Click and drag rows by the handle (<strong>&#x283F;</strong>) to reorder both the landing page and the top navigation bar.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="sections-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/sections/new">+ New Custom Section</a>
+			</div>
+		</div>
+		@AdminSectionsList(data.Sections)
+	}
+}
+
+templ AdminSectionsList(sections []store.PageSection) {
+	<div id="sections-sortable-region">
+		<div
+			class="sortable-list"
+			id="sections-sortable-list"
+			data-sortable-list="1"
+			data-reorder-url="/admin/sections/reorder"
+			data-region-id="sections-sortable-region"
+			data-status-id="sections-save-status"
+		>
+			for idx, sec := range sections {
+				<div
+					class={ "sortable-row", templ.KV("is-hidden", !sec.Enabled) }
+					draggable="true"
+					data-item-id={ fmt.Sprintf("%d", sec.ID) }
+				>
+					<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+						@DragHandleControls(idx, len(sections), sec.Title)
+						<div style="min-width:0;">
+							<div style="display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+								<strong>{ sec.NavLabel }</strong>
+								<span style="color:var(--text-muted); font-size:0.92rem;">&mdash; { sec.Title }</span>
+								if sec.Enabled {
+									<span class="badge badge-success">Visible</span>
+								} else {
+									<span class="badge badge-muted">Hidden</span>
+								}
+								if sec.ShowInNav && sec.Enabled {
+									<span class="badge">Navbar: { sec.NavLabel }</span>
+								}
+								if sec.Kind == "custom" {
+									<span class="badge badge-muted">Custom</span>
+								}
+							</div>
+							<div class="mono" style="font-size:0.75rem; color:var(--text-faint); margin-top:0.2rem;">
+								#{ sec.Slug } · kind={ sec.Kind }
+							</div>
+						</div>
+					</div>
+					<div class="admin-card-actions">
+						if label, href := sectionContentManageLink(sec.Kind); href != "" {
+							<a class="btn btn-ghost" href={ templ.SafeURL(href) }>{ label }</a>
+						}
+						<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/sections/%d/edit", sec.ID)) }>Settings</a>
+						<button
+							type="button"
+							class="btn btn-ghost"
+							hx-post={ fmt.Sprintf("/admin/sections/%d/toggle", sec.ID) }
+							hx-target="#sections-sortable-region"
+							hx-swap="outerHTML"
+						>
+							if sec.Enabled {
+								Hide
+							} else {
+								Show
+							}
+						</button>
+						<button
+							type="button"
+							class="btn btn-ghost"
+							hx-post={ fmt.Sprintf("/admin/sections/%d/toggle-nav", sec.ID) }
+							hx-target="#sections-sortable-region"
+							hx-swap="outerHTML"
+						>
+							if sec.ShowInNav {
+								Nav: On
+							} else {
+								Nav: Off
+							}
+						</button>
+						if sec.Kind == "custom" {
+							<button
+								type="button"
+								class="btn btn-danger"
+								hx-delete={ fmt.Sprintf("/admin/sections/%d", sec.ID) }
+								hx-target="#sections-sortable-region"
+								hx-swap="outerHTML"
+								hx-confirm="Delete this custom section permanently?"
+							>
+								Delete
+							</button>
+						}
+					</div>
+				</div>
+			}
+		</div>
+	</div>
+}
+
+func sectionFormAction(data AdminSectionFormData) string {
+	if data.IsNew {
+		return "/admin/sections"
+	}
+	return fmt.Sprintf("/admin/sections/%d", data.Section.ID)
+}
+
+templ AdminSectionFormPage(data AdminSectionFormData) {
+	@AdminLayout("Section Settings", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Custom Section
+					} else {
+						Edit Section: { data.Section.NavLabel }
+					}
+				</h1>
+			</div>
+			if !data.IsNew {
+				if label, href := sectionContentManageLink(data.Section.Kind); href != "" {
+					<a class="btn btn-secondary" href={ templ.SafeURL(href) }>{ label } &rarr;</a>
+				}
+			}
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(sectionFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="nav_label">Section Name (Navbar Link &amp; Kicker) *</label>
+						<input class="form-input" id="nav_label" name="nav_label" type="text" required value={ data.Section.NavLabel } placeholder="Experience"/>
+						<p class="form-help">Used for the top navigation bar link and numbered section kicker (e.g., 02 / Experience).</p>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="title">Section Heading *</label>
+						<input class="form-input" id="title" name="title" type="text" required value={ data.Section.Title } placeholder="Career &amp; Education"/>
+					</div>
+				</div>
+				if data.IsNew || data.Section.Kind == "custom" {
+					<div class="form-group">
+						<label class="form-label" for="slug">Anchor Slug *</label>
+						<input class="form-input mono" id="slug" name="slug" type="text" required value={ data.Section.Slug } placeholder="open-source"/>
+						<p class="form-help">Used in URL anchors (e.g., /#open-source).</p>
+					</div>
+				}
+				<div class="form-group">
+					<label class="form-label" for="subtitle">Optional Subtitle</label>
+					<input class="form-input" id="subtitle" name="subtitle" type="text" value={ data.Section.Subtitle } placeholder="Short editorial lead-in beneath the heading"/>
+				</div>
+				<div class="form-group" style="display:flex; gap:1.75rem; align-items:center; flex-wrap:wrap;">
+					<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer;">
+						<input type="checkbox" name="enabled" value="1" checked?={ data.Section.Enabled }/>
+						<span>Visible on landing page</span>
+					</label>
+					<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer;">
+						<input type="checkbox" name="show_in_nav" value="1" checked?={ data.Section.ShowInNav }/>
+						<span>Include link in top navigation bar</span>
+					</label>
+				</div>
+				if data.IsNew || data.Section.Kind == "custom" {
+					<div class="form-group">
+						<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+							<label class="form-label" style="margin:0;" for="body_md">Section Content (Markdown)</label>
+							<button
+								type="button"
+								class="btn btn-ghost"
+								hx-post="/admin/preview"
+								hx-include="#body_md"
+								hx-target="#md-preview"
+								hx-swap="innerHTML"
+							>
+								Refresh Preview
+							</button>
+						</div>
+						<textarea class="form-textarea mono-editor" id="body_md" name="body_md">{ data.Section.BodyMD }</textarea>
+					</div>
+					<div class="form-group">
+						<span class="form-label">Markdown Preview</span>
+						<div class="preview-pane prose" id="md-preview">
+							@templ.Raw(markdown.Render(data.Section.BodyMD))
+						</div>
+					</div>
+				}
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Section</button>
+					<a class="btn btn-secondary" href="/admin/sections">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ============================================================================
+// Quantitative Impact Metrics (Click-and-Drag)
+// ============================================================================
+templ AdminImpactPage(data AdminImpactData) {
+	@AdminLayout("Impact Metrics", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Impact Strip</p>
+				<h1 class="section-title">Quantitative Impact Metrics</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag metrics by the handle (<strong>&#x283F;</strong>) to reorder them across the strip.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="impact-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/impact/new">+ New Metric</a>
+			</div>
+		</div>
+		@AdminImpactList(data.Items)
+	}
+}
+
+templ AdminImpactList(items []store.ImpactMetric) {
+	<div id="impact-sortable-region">
+		if len(items) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No impact metrics yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/impact/reorder"
+				data-region-id="impact-sortable-region"
+				data-status-id="impact-save-status"
+			>
+				for idx, m := range items {
+					<article class="sortable-row" draggable="true" data-item-id={ fmt.Sprintf("%d", m.ID) }>
+						<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+							@DragHandleControls(idx, len(items), m.Label)
+							<div>
+								<div style="display:flex; align-items:baseline; gap:0.6rem; flex-wrap:wrap;">
+									<strong style="font-size:1.15rem; color:var(--accent);">{ m.Value }</strong>
+									<strong>{ m.Label }</strong>
+								</div>
+								if m.Detail != "" {
+									<p style="margin:0.25rem 0 0 0; color:var(--text-muted); font-size:0.88rem;">{ m.Detail }</p>
+								}
+							</div>
+						</div>
+						<div class="admin-card-actions">
+							<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/impact/%d/edit", m.ID)) }>Edit</a>
+							<button
+								type="button"
+								class="btn btn-danger"
+								hx-delete={ fmt.Sprintf("/admin/impact/%d", m.ID) }
+								hx-target="#impact-sortable-region"
+								hx-swap="outerHTML"
+								hx-confirm="Delete this metric?"
+							>
+								Delete
+							</button>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</div>
+}
+
+func impactFormAction(data AdminImpactFormData) string {
+	if data.IsNew {
+		return "/admin/impact"
+	}
+	return fmt.Sprintf("/admin/impact/%d", data.Item.ID)
+}
+
+templ AdminImpactFormPage(data AdminImpactFormData) {
+	@AdminLayout("Edit Metric", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/impact">&larr; Back to Impact Metrics</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Impact Metric
+					} else {
+						Edit Impact Metric
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(impactFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="value">Metric Value *</label>
+						<input class="form-input" id="value" name="value" type="text" required value={ data.Item.Value } placeholder="1.4M/s"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="label">Metric Label *</label>
+						<input class="form-input" id="label" name="label" type="text" required value={ data.Item.Label } placeholder="Peak Spans Ingested"/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="detail">Supporting Detail</label>
+					<input class="form-input" id="detail" name="detail" type="text" value={ data.Item.Detail } placeholder="Sustained telemetry throughput at sub-130ms p99 latency"/>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Metric</button>
+					<a class="btn btn-secondary" href="/admin/impact">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ============================================================================
+// Career Timeline (Click-and-Drag for Work Experience & Education)
+// ============================================================================
+templ AdminTimelinePage(data AdminTimelineData) {
+	@AdminLayout("Career Timeline", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Experience &amp; Education</p>
+				<h1 class="section-title">Career Timeline</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag entries by the handle (<strong>&#x283F;</strong>) within Work Experience or Education to reorder them.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="timeline-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/experience/new">+ New Timeline Entry</a>
+			</div>
+		</div>
+		@AdminTimelineLists(data.Items)
+	}
+}
+
+templ AdminTimelineLists(items []store.TimelineItem) {
+	<div id="timeline-sortable-region">
+		<h2 class="timeline-group-heading" style="margin-top:0;">Work Experience</h2>
+		if work := filterTimelineByCategory(items, "experience"); len(work) == 0 {
+			<div class="admin-card" style="margin-bottom:1.5rem;">
+				<p class="prose" style="margin:0;">No work experience entries yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				style="margin-bottom:2rem;"
+				data-sortable-list="1"
+				data-reorder-url="/admin/experience/reorder"
+				data-region-id="timeline-sortable-region"
+				data-status-id="timeline-save-status"
+			>
+				for idx, it := range work {
+					@AdminTimelineRow(it, idx, len(work))
+				}
+			</div>
+		}
+		<h2 class="timeline-group-heading">Education</h2>
+		if edu := filterTimelineByCategory(items, "education"); len(edu) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No education entries yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/experience/reorder"
+				data-region-id="timeline-sortable-region"
+				data-status-id="timeline-save-status"
+			>
+				for idx, it := range edu {
+					@AdminTimelineRow(it, idx, len(edu))
+				}
+			</div>
+		}
+	</div>
+}
+
+templ AdminTimelineRow(it store.TimelineItem, idx, total int) {
+	<article class="sortable-row" draggable="true" data-item-id={ fmt.Sprintf("%d", it.ID) }>
+		<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+			@DragHandleControls(idx, total, it.Title)
+			<div>
+				<div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+					<strong>{ it.Title }</strong>
+					<span class="badge">{ it.Category }</span>
+				</div>
+				<div class="mono" style="font-size:0.78rem; color:var(--text-faint); margin-top:0.25rem;">
+					{ it.Organization }
+					if it.Location != "" {
+						· { it.Location }
+					}
+					· { it.Timeframe }
+				</div>
+			</div>
+		</div>
+		<div class="admin-card-actions">
+			<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/experience/%d/edit", it.ID)) }>Edit</a>
+			<button
+				type="button"
+				class="btn btn-danger"
+				hx-delete={ fmt.Sprintf("/admin/experience/%d", it.ID) }
+				hx-target="#timeline-sortable-region"
+				hx-swap="outerHTML"
+				hx-confirm="Delete this timeline entry?"
+			>
+				Delete
+			</button>
+		</div>
+	</article>
+}
+
+func timelineFormAction(data AdminTimelineFormData) string {
+	if data.IsNew {
+		return "/admin/experience"
+	}
+	return fmt.Sprintf("/admin/experience/%d", data.Item.ID)
+}
+
+templ AdminTimelineFormPage(data AdminTimelineFormData) {
+	@AdminLayout("Edit Timeline Entry", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/experience">&larr; Back to Career Timeline</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Timeline Entry
+					} else {
+						Edit Timeline Entry
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(timelineFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-group">
+					<label class="form-label" for="category">Category *</label>
+					<select class="form-input" id="category" name="category">
+						<option value="experience" selected?={ data.Item.Category != "education" }>Work Experience</option>
+						<option value="education" selected?={ data.Item.Category == "education" }>Education</option>
+					</select>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="title">Role or Degree Title *</label>
+						<input class="form-input" id="title" name="title" type="text" required value={ data.Item.Title } placeholder="Staff Platform Engineer"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="organization">Organization / University *</label>
+						<input class="form-input" id="organization" name="organization" type="text" required value={ data.Item.Organization } placeholder="Northstar Cloud Systems"/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="timeframe">Timeframe *</label>
+						<input class="form-input" id="timeframe" name="timeframe" type="text" required value={ data.Item.Timeframe } placeholder="2024 – Present"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="location">Location</label>
+						<input class="form-input" id="location" name="location" type="text" value={ data.Item.Location } placeholder="Seattle, WA · Remote"/>
+					</div>
+				</div>
+				<div class="form-group">
+					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+						<label class="form-label" style="margin:0;" for="body_md">Highlights &amp; Achievements (Markdown)</label>
+						<button
+							type="button"
+							class="btn btn-ghost"
+							hx-post="/admin/preview"
+							hx-include="#body_md"
+							hx-target="#md-preview"
+							hx-swap="innerHTML"
+						>
+							Refresh Preview
+						</button>
+					</div>
+					<textarea class="form-textarea mono-editor" style="min-height:170px;" id="body_md" name="highlights_md">{ data.Item.HighlightsMD }</textarea>
+				</div>
+				<div class="form-group">
+					<span class="form-label">Markdown Preview</span>
+					<div class="preview-pane prose" id="md-preview">
+						@templ.Raw(markdown.Render(data.Item.HighlightsMD))
+					</div>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Entry</button>
+					<a class="btn btn-secondary" href="/admin/experience">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ============================================================================
+// Capabilities & Credentials (Two Click-and-Drag Lists)
+// ============================================================================
+templ AdminSkillsPage(data AdminSkillsData) {
+	@AdminLayout("Capabilities & Credentials", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Skills Matrix</p>
+				<h1 class="section-title">Technical Capabilities &amp; Credentials</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag skill categories and credentials by the handle (<strong>&#x283F;</strong>) to reorder them.
+				</p>
+			</div>
+			<span id="skills-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+		</div>
+		<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+			<h2 class="timeline-group-heading" style="margin:0;">Skill Categories</h2>
+			<a class="btn btn-primary" href="/admin/skills/groups/new">+ New Skill Category</a>
+		</div>
+		@AdminSkillGroupsList(data.Groups)
+		<div style="display:flex; justify-content:space-between; align-items:center; margin:2.25rem 0 0.85rem;">
+			<h2 class="timeline-group-heading" style="margin:0;">Certifications &amp; Degrees</h2>
+			<a class="btn btn-primary" href="/admin/skills/credentials/new">+ New Credential</a>
+		</div>
+		@AdminCredentialsList(data.Credentials)
+	}
+}
+
+templ AdminSkillGroupsList(groups []store.SkillGroup) {
+	<div id="skill-groups-sortable-region">
+		if len(groups) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No skill categories yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/skills/groups/reorder"
+				data-region-id="skill-groups-sortable-region"
+				data-status-id="skills-save-status"
+			>
+				for idx, g := range groups {
+					<article class="sortable-row" draggable="true" data-item-id={ fmt.Sprintf("%d", g.ID) }>
+						<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+							@DragHandleControls(idx, len(groups), g.Name)
+							<div>
+								<strong>{ g.Name }</strong>
+								<div class="tag-list" style="margin:0.4rem 0 0 0;">
+									for _, sk := range g.Skills {
+										<span class="tag-badge">{ sk }</span>
+									}
+								</div>
+							</div>
+						</div>
+						<div class="admin-card-actions">
+							<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/skills/groups/%d/edit", g.ID)) }>Edit</a>
+							<button
+								type="button"
+								class="btn btn-danger"
+								hx-delete={ fmt.Sprintf("/admin/skills/groups/%d", g.ID) }
+								hx-target="#skill-groups-sortable-region"
+								hx-swap="outerHTML"
+								hx-confirm="Delete this skill category?"
+							>
+								Delete
+							</button>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ AdminCredentialsList(creds []store.Credential) {
+	<div id="credentials-sortable-region">
+		if len(creds) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No credentials yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/skills/credentials/reorder"
+				data-region-id="credentials-sortable-region"
+				data-status-id="skills-save-status"
+			>
+				for idx, c := range creds {
+					<article class="sortable-row" draggable="true" data-item-id={ fmt.Sprintf("%d", c.ID) }>
+						<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+							@DragHandleControls(idx, len(creds), c.Title)
+							<div>
+								<strong>{ c.Title }</strong>
+								<div class="mono" style="font-size:0.78rem; color:var(--text-faint); margin-top:0.2rem;">
+									{ c.Issuer }
+									if c.Timeframe != "" {
+										· { c.Timeframe }
+									}
+								</div>
+							</div>
+						</div>
+						<div class="admin-card-actions">
+							<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/skills/credentials/%d/edit", c.ID)) }>Edit</a>
+							<button
+								type="button"
+								class="btn btn-danger"
+								hx-delete={ fmt.Sprintf("/admin/skills/credentials/%d", c.ID) }
+								hx-target="#credentials-sortable-region"
+								hx-swap="outerHTML"
+								hx-confirm="Delete this credential?"
+							>
+								Delete
+							</button>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</div>
+}
+
+func skillGroupFormAction(data AdminSkillGroupFormData) string {
+	if data.IsNew {
+		return "/admin/skills/groups"
+	}
+	return fmt.Sprintf("/admin/skills/groups/%d", data.Group.ID)
+}
+
+templ AdminSkillGroupFormPage(data AdminSkillGroupFormData) {
+	@AdminLayout("Edit Skill Category", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/skills">&larr; Back to Capabilities</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Skill Category
+					} else {
+						Edit Skill Category
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(skillGroupFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-group">
+					<label class="form-label" for="name">Category Name *</label>
+					<input class="form-input" id="name" name="name" type="text" required value={ data.Group.Name } placeholder="Backend &amp; Scripting"/>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="skills">Skills (comma-separated) *</label>
+					<input class="form-input" id="skills" name="skills" type="text" required value={ strings.Join(data.Group.Skills, ", ") } placeholder="Go, C# / .NET, Python, PowerShell"/>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Category</button>
+					<a class="btn btn-secondary" href="/admin/skills">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+func credentialFormAction(data AdminCredentialFormData) string {
+	if data.IsNew {
+		return "/admin/skills/credentials"
+	}
+	return fmt.Sprintf("/admin/skills/credentials/%d", data.Cred.ID)
+}
+
+templ AdminCredentialFormPage(data AdminCredentialFormData) {
+	@AdminLayout("Edit Credential", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/skills">&larr; Back to Capabilities</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Credential
+					} else {
+						Edit Credential
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(credentialFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="title">Credential or Degree Title *</label>
+						<input class="form-input" id="title" name="title" type="text" required value={ data.Cred.Title } placeholder="Google Cloud Platform (GCP) Certified"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="issuer">Issuer / Institution *</label>
+						<input class="form-input" id="issuer" name="issuer" type="text" required value={ data.Cred.Issuer } placeholder="Google Cloud"/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="timeframe">Timeframe / Status</label>
+						<input class="form-input" id="timeframe" name="timeframe" type="text" value={ data.Cred.Timeframe } placeholder="Active"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="url">Optional Verification URL</label>
+						<input class="form-input" id="url" name="url" type="url" value={ data.Cred.URL } placeholder="https://..."/>
+					</div>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Credential</button>
+					<a class="btn btn-secondary" href="/admin/skills">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ============================================================================
+// Writing & Research (Click-and-Drag)
+// ============================================================================
+templ AdminWritingPage(data AdminWritingData) {
+	@AdminLayout("Writing & Research", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Articles, Thesis &amp; Field Notes</p>
+				<h1 class="section-title">Writing &amp; Research</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag posts by the handle (<strong>&#x283F;</strong>) to set their display order.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="writing-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/writing/new">+ New Post</a>
+			</div>
+		</div>
+		@AdminWritingList(data.Posts)
+	}
+}
+
+templ AdminWritingList(posts []store.WritingPost) {
+	<div id="writing-sortable-region">
+		if len(posts) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No posts yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/writing/reorder"
+				data-region-id="writing-sortable-region"
+				data-status-id="writing-save-status"
+			>
+				for idx, wp := range posts {
+					@AdminWritingRow(wp, idx, len(posts))
+				}
+			</div>
+		}
+	</div>
+}
+
+templ AdminWritingRow(wp store.WritingPost, idx, total int) {
+	<article
+		class={ "sortable-row", templ.KV("is-hidden", !wp.Published) }
+		id={ fmt.Sprintf("writing-row-%d", wp.ID) }
+		draggable="true"
+		data-item-id={ fmt.Sprintf("%d", wp.ID) }
+	>
+		<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+			@DragHandleControls(idx, total, wp.Title)
+			<div style="min-width:0;">
+				<div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+					<strong>{ wp.Title }</strong>
+					if wp.Published {
+						<span class="badge badge-success">Published</span>
+					} else {
+						<span class="badge badge-muted">Draft</span>
+					}
+				</div>
+				<div class="mono" style="font-size:0.78rem; color:var(--text-faint); margin-top:0.25rem;">
+					/writing/{ wp.Slug } · { wp.Category } · { wp.PublishedDate }
+				</div>
+				<p style="margin:0.4rem 0 0 0; color:var(--text-muted); font-size:0.9rem;">{ wp.Summary }</p>
+			</div>
+		</div>
+		<div class="admin-card-actions">
+			<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/writing/%d/edit", wp.ID)) }>Edit</a>
+			<button
+				type="button"
+				class="btn btn-ghost"
+				hx-post={ fmt.Sprintf("/admin/writing/%d/toggle-published", wp.ID) }
+				hx-target="#writing-sortable-region"
+				hx-swap="outerHTML"
+			>
+				if wp.Published {
+					Unpublish
+				} else {
+					Publish
+				}
+			</button>
+			<button
+				type="button"
+				class="btn btn-danger"
+				hx-delete={ fmt.Sprintf("/admin/writing/%d", wp.ID) }
+				hx-target="#writing-sortable-region"
+				hx-swap="outerHTML"
+				hx-confirm="Delete this post permanently?"
+			>
+				Delete
+			</button>
+		</div>
+	</article>
+}
+
+func writingFormAction(data AdminWritingFormData) string {
+	if data.IsNew {
+		return "/admin/writing"
+	}
+	return fmt.Sprintf("/admin/writing/%d", data.Post.ID)
+}
+
+templ AdminWritingFormPage(data AdminWritingFormData) {
+	@AdminLayout("Edit Writing Post", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/writing">&larr; Back to Writing</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Post / Research Note
+					} else {
+						Edit Post / Research Note
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(writingFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="title">Title *</label>
+						<input class="form-input" id="title" name="title" type="text" required value={ data.Post.Title }/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="slug">URL Slug *</label>
+						<input class="form-input mono" id="slug" name="slug" type="text" required value={ data.Post.Slug } placeholder="my-technical-note"/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="category">Category / Kicker</label>
+						<input class="form-input" id="category" name="category" type="text" value={ data.Post.Category } placeholder="Field Note · Distributed Systems"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="published_date">Published Date</label>
+						<input class="form-input" id="published_date" name="published_date" type="text" value={ data.Post.PublishedDate } placeholder="December 2026"/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="summary">Summary *</label>
+					<textarea class="form-textarea" style="min-height:80px;" id="summary" name="summary" required>{ data.Post.Summary }</textarea>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="external_url">Optional External Document / Thesis URL</label>
+					<input class="form-input" id="external_url" name="external_url" type="url" value={ data.Post.ExternalURL } placeholder="https://..."/>
+				</div>
+				<div class="form-group">
+					<label style="display:flex; gap:0.45rem; align-items:center; cursor:pointer;">
+						<input type="checkbox" name="published" value="1" checked?={ data.Post.Published }/>
+						<span>Published</span>
+					</label>
+				</div>
+				<div class="form-group">
+					<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem;">
+						<label class="form-label" style="margin:0;" for="body_md">Article Body (Markdown)</label>
+						<button
+							type="button"
+							class="btn btn-ghost"
+							hx-post="/admin/preview"
+							hx-include="#body_md"
+							hx-target="#md-preview"
+							hx-swap="innerHTML"
+						>
+							Refresh Preview
+						</button>
+					</div>
+					<textarea class="form-textarea mono-editor" id="body_md" name="body_md">{ data.Post.BodyMD }</textarea>
+				</div>
+				<div class="form-group">
+					<span class="form-label">Markdown Preview</span>
+					<div class="preview-pane prose" id="md-preview">
+						@templ.Raw(markdown.Render(data.Post.BodyMD))
+					</div>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Post</button>
+					<a class="btn btn-secondary" href="/admin/writing">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ============================================================================
+// Field Leadership, Conferences & Speaking (Click-and-Drag)
+// ============================================================================
+templ AdminSpeakingPage(data AdminSpeakingData) {
+	@AdminLayout("Field & Speaking", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Field &amp; Speaking</p>
+				<h1 class="section-title">Field Leadership, Conferences &amp; Training</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag engagements by the handle (<strong>&#x283F;</strong>) to set their display order.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="speaking-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/speaking/new">+ New Engagement</a>
+			</div>
+		</div>
+		@AdminSpeakingList(data.Items)
+	}
+}
+
+templ AdminSpeakingList(items []store.SpeakingItem) {
+	<div id="speaking-sortable-region">
+		if len(items) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No engagements yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/speaking/reorder"
+				data-region-id="speaking-sortable-region"
+				data-status-id="speaking-save-status"
+			>
+				for idx, sp := range items {
+					<article class="sortable-row" draggable="true" data-item-id={ fmt.Sprintf("%d", sp.ID) }>
+						<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+							@DragHandleControls(idx, len(items), sp.Title)
+							<div>
+								<div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+									<strong>{ sp.Title }</strong>
+									if sp.Badge != "" {
+										<span class="badge">{ sp.Badge }</span>
+									}
+								</div>
+								<div class="mono" style="font-size:0.78rem; color:var(--text-faint); margin-top:0.2rem;">
+									{ sp.Organization }
+									if sp.Location != "" {
+										· { sp.Location }
+									}
+									if sp.Timeframe != "" {
+										· { sp.Timeframe }
+									}
+								</div>
+								if sp.Summary != "" {
+									<p style="margin:0.35rem 0 0 0; color:var(--text-muted); font-size:0.88rem;">{ sp.Summary }</p>
+								}
+							</div>
+						</div>
+						<div class="admin-card-actions">
+							<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/speaking/%d/edit", sp.ID)) }>Edit</a>
+							<button
+								type="button"
+								class="btn btn-danger"
+								hx-delete={ fmt.Sprintf("/admin/speaking/%d", sp.ID) }
+								hx-target="#speaking-sortable-region"
+								hx-swap="outerHTML"
+								hx-confirm="Delete this engagement?"
+							>
+								Delete
+							</button>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</div>
+}
+
+func speakingFormAction(data AdminSpeakingFormData) string {
+	if data.IsNew {
+		return "/admin/speaking"
+	}
+	return fmt.Sprintf("/admin/speaking/%d", data.Item.ID)
+}
+
+templ AdminSpeakingFormPage(data AdminSpeakingFormData) {
+	@AdminLayout("Edit Engagement", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/speaking">&larr; Back to Field &amp; Speaking</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Engagement
+					} else {
+						Edit Engagement
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(speakingFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="title">Title *</label>
+						<input class="form-input" id="title" name="title" type="text" required value={ data.Item.Title } placeholder="Zero-Allocation Go on the Telemetry Hot Path"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="organization">Organization / Venue *</label>
+						<input class="form-input" id="organization" name="organization" type="text" required value={ data.Item.Organization } placeholder="GopherCon Northwest"/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="badge">Category Badge</label>
+						<input class="form-input" id="badge" name="badge" type="text" value={ data.Item.Badge } placeholder="Conference Talk"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="timeframe">Timeframe</label>
+						<input class="form-input" id="timeframe" name="timeframe" type="text" value={ data.Item.Timeframe } placeholder="2025"/>
+					</div>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="location">Location</label>
+						<input class="form-input" id="location" name="location" type="text" value={ data.Item.Location } placeholder="Seattle, WA"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="url">Optional Reference URL</label>
+						<input class="form-input" id="url" name="url" type="url" value={ data.Item.URL } placeholder="https://..."/>
+					</div>
+				</div>
+				<div class="form-group">
+					<label class="form-label" for="summary">Summary *</label>
+					<textarea class="form-textarea" style="min-height:95px;" id="summary" name="summary" required>{ data.Item.Summary }</textarea>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Engagement</button>
+					<a class="btn btn-secondary" href="/admin/speaking">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}
+
+// ============================================================================
+// Endorsements / Testimonials (Click-and-Drag)
+// ============================================================================
+templ AdminTestimonialsPage(data AdminTestimonialsData) {
+	@AdminLayout("Endorsements", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/sections">&larr; Back to Page Sections</a>
+				<p class="section-kicker">Endorsements</p>
+				<h1 class="section-title">Colleague &amp; Stakeholder Endorsements</h1>
+				<p class="form-help" style="font-size:0.9rem; margin-top:0.35rem;">
+					Click and drag endorsements by the handle (<strong>&#x283F;</strong>) to reorder them. Toggle section visibility anytime in Page Sections.
+				</p>
+			</div>
+			<div style="display:flex; align-items:center; gap:0.85rem;">
+				<span id="testimonials-save-status" class="mono" style="font-size:0.8rem;" aria-live="polite"></span>
+				<a class="btn btn-primary" href="/admin/testimonials/new">+ New Endorsement</a>
+			</div>
+		</div>
+		@AdminTestimonialsList(data.Items)
+	}
+}
+
+templ AdminTestimonialsList(items []store.Testimonial) {
+	<div id="testimonials-sortable-region">
+		if len(items) == 0 {
+			<div class="admin-card">
+				<p class="prose" style="margin:0;">No endorsements yet.</p>
+			</div>
+		} else {
+			<div
+				class="sortable-list"
+				data-sortable-list="1"
+				data-reorder-url="/admin/testimonials/reorder"
+				data-region-id="testimonials-sortable-region"
+				data-status-id="testimonials-save-status"
+			>
+				for idx, t := range items {
+					<article class="sortable-row" draggable="true" data-item-id={ fmt.Sprintf("%d", t.ID) }>
+						<div style="display:flex; align-items:center; gap:0.9rem; flex:1; min-width:0;">
+							@DragHandleControls(idx, len(items), t.AuthorName)
+							<div>
+								<p style="margin:0 0 0.3rem 0; font-style:italic;">&ldquo;{ t.Quote }&rdquo;</p>
+								<div class="mono" style="font-size:0.78rem; color:var(--text-faint);">
+									<strong style="color:var(--text);">{ t.AuthorName }</strong>
+									if t.AuthorRole != "" {
+										· { t.AuthorRole }
+									}
+								</div>
+							</div>
+						</div>
+						<div class="admin-card-actions">
+							<a class="btn btn-ghost" href={ templ.SafeURL(fmt.Sprintf("/admin/testimonials/%d/edit", t.ID)) }>Edit</a>
+							<button
+								type="button"
+								class="btn btn-danger"
+								hx-delete={ fmt.Sprintf("/admin/testimonials/%d", t.ID) }
+								hx-target="#testimonials-sortable-region"
+								hx-swap="outerHTML"
+								hx-confirm="Delete this endorsement?"
+							>
+								Delete
+							</button>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</div>
+}
+
+func testimonialFormAction(data AdminTestimonialFormData) string {
+	if data.IsNew {
+		return "/admin/testimonials"
+	}
+	return fmt.Sprintf("/admin/testimonials/%d", data.Item.ID)
+}
+
+templ AdminTestimonialFormPage(data AdminTestimonialFormData) {
+	@AdminLayout("Edit Endorsement", "sections", data.CSRFToken, data.UnreadCount) {
+		<div class="admin-toolbar">
+			<div>
+				<a class="back-link" style="margin-bottom:0.5rem;" href="/admin/testimonials">&larr; Back to Endorsements</a>
+				<h1 class="section-title">
+					if data.IsNew {
+						New Endorsement
+					} else {
+						Edit Endorsement
+					}
+				</h1>
+			</div>
+		</div>
+		if data.Error != "" {
+			<div class="alert alert-error">{ data.Error }</div>
+		}
+		<div class="form-card">
+			<form method="POST" action={ templ.SafeURL(testimonialFormAction(data)) }>
+				<input type="hidden" name="csrf_token" value={ data.CSRFToken }/>
+				<div class="form-group">
+					<label class="form-label" for="quote">Endorsement Quote *</label>
+					<textarea class="form-textarea" style="min-height:110px;" id="quote" name="quote" required>{ data.Item.Quote }</textarea>
+				</div>
+				<div class="form-row">
+					<div class="form-group">
+						<label class="form-label" for="author_name">Author Name *</label>
+						<input class="form-input" id="author_name" name="author_name" type="text" required value={ data.Item.AuthorName } placeholder="Jane Doe"/>
+					</div>
+					<div class="form-group">
+						<label class="form-label" for="author_role">Role &amp; Organization</label>
+						<input class="form-input" id="author_role" name="author_role" type="text" value={ data.Item.AuthorRole } placeholder="Director of Grid Operations · Utility Co."/>
+					</div>
+				</div>
+				<div style="display:flex; gap:0.75rem;">
+					<button type="submit" class="btn btn-primary">Save Endorsement</button>
+					<a class="btn btn-secondary" href="/admin/testimonials">Cancel</a>
+				</div>
+			</form>
+		</div>
+	}
+}

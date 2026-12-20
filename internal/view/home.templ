@@ -1,0 +1,645 @@
+package view
+
+import (
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/holligen/personal-landing-page/internal/markdown"
+	"github.com/holligen/personal-landing-page/internal/store"
+)
+
+type ContactFormState struct {
+	Name    string
+	Email   string
+	Subject string
+	Message string
+	Error   string
+	Success bool
+}
+
+type ProjectsGridData struct {
+	Projects      []store.Project
+	Tags          []string
+	ActiveTag     string
+	FeaturedOnly  bool
+	TotalCount    int
+	FeaturedCount int
+	SectionSlug   string
+}
+
+type RenderableSection struct {
+	Section store.PageSection
+	Number  int // 1-based display index for numbered sections (0 for hero/impact)
+}
+
+type HomeViewData struct {
+	Profile       store.Profile
+	NavItems      []NavItem
+	Sections      []RenderableSection
+	ImpactMetrics []store.ImpactMetric
+	Timeline      []store.TimelineItem
+	SkillGroups   []store.SkillGroup
+	Credentials   []store.Credential
+	Grid          ProjectsGridData
+	WritingPosts  []store.WritingPost
+	SpeakingItems []store.SpeakingItem
+	Testimonials  []store.Testimonial
+	Contact       ContactFormState
+	ProjectsSlug  string
+	ContactSlug   string
+}
+
+func BuildRenderableSections(sections []store.PageSection) []RenderableSection {
+	var out []RenderableSection
+	num := 0
+	for _, s := range sections {
+		if !s.Enabled {
+			continue
+		}
+		n := 0
+		if s.Kind != "hero" && s.Kind != "impact" {
+			num++
+			n = num
+		}
+		out = append(out, RenderableSection{
+			Section: s,
+			Number:  n,
+		})
+	}
+	return out
+}
+
+func sectionKicker(rs RenderableSection) string {
+	label := strings.TrimSpace(rs.Section.NavLabel)
+	if label == "" {
+		label = strings.TrimSpace(rs.Section.Title)
+	}
+	if rs.Number > 0 {
+		return fmt.Sprintf("%02d / %s", rs.Number, label)
+	}
+	return label
+}
+
+func filterTimelineByCategory(items []store.TimelineItem, category string) []store.TimelineItem {
+	var out []store.TimelineItem
+	for _, it := range items {
+		if it.Category == category {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func portraitURL(p store.Profile) string {
+	if p.PortraitPath != "" {
+		return p.PortraitPath
+	}
+	return "/static/img/portrait-placeholder.svg"
+}
+
+func projectsAnchor(slug string) string {
+	if slug == "" {
+		return "projects"
+	}
+	return slug
+}
+
+func tagPageHref(tag, sectionSlug string) string {
+	return "/?tag=" + url.QueryEscape(tag) + "#" + projectsAnchor(sectionSlug)
+}
+
+func tagHXGet(tag string) string {
+	return "/projects?tag=" + url.QueryEscape(tag)
+}
+
+templ HomePage(data HomeViewData) {
+	@BaseLayout(data.Profile.Name+" — "+data.Profile.Tagline, data.Profile.HeroIntro, data.Profile, data.NavItems) {
+		@HomeFragment(data)
+	}
+}
+
+templ HomePartial(data HomeViewData) {
+	<title>{ data.Profile.Name + " — " + data.Profile.Tagline }</title>
+	@HomeFragment(data)
+}
+
+templ SectionHeading(rs RenderableSection) {
+	<div class="section-header">
+		<div>
+			<p class="section-kicker">{ sectionKicker(rs) }</p>
+			<h2 class="section-title">{ rs.Section.Title }</h2>
+			if rs.Section.Subtitle != "" {
+				<p class="section-subtitle">{ rs.Section.Subtitle }</p>
+			}
+		</div>
+	</div>
+}
+
+templ HomeFragment(data HomeViewData) {
+	for _, rs := range data.Sections {
+		switch rs.Section.Kind {
+			case "hero":
+				@HeroSection(rs, data)
+			case "impact":
+				if len(data.ImpactMetrics) > 0 {
+					@ImpactSection(rs, data.ImpactMetrics)
+				}
+			case "about":
+				@AboutSection(rs, data.Profile)
+			case "experience":
+				@ExperienceSection(rs, data.Timeline)
+			case "skills":
+				@SkillsSection(rs, data.SkillGroups, data.Credentials)
+			case "projects":
+				@ProjectsSection(rs, data.Grid)
+			case "writing":
+				@WritingSection(rs, data.WritingPosts)
+			case "speaking":
+				@SpeakingSection(rs, data.SpeakingItems)
+			case "testimonials":
+				if len(data.Testimonials) > 0 {
+					@TestimonialsSection(rs, data.Testimonials)
+				}
+			case "contact":
+				@ContactSection(rs, data.Profile, data.Contact)
+			case "custom":
+				@CustomMarkdownSection(rs)
+		}
+	}
+}
+
+templ HeroSection(rs RenderableSection, data HomeViewData) {
+	<section id={ rs.Section.Slug } class="hero">
+		<div class="container hero-grid">
+			<div>
+				if data.Profile.Availability != "" {
+					<div class="hero-status">
+						<span class="status-dot" aria-hidden="true"></span>
+						<span>{ data.Profile.Availability }</span>
+					</div>
+				}
+				<h1 class="hero-title">{ data.Profile.Name }</h1>
+				<p class="hero-tagline">{ data.Profile.Tagline }</p>
+				<p class="hero-intro">{ data.Profile.HeroIntro }</p>
+				<div class="hero-actions">
+					if data.ProjectsSlug != "" {
+						<a class="btn btn-primary" href={ templ.SafeURL("#" + data.ProjectsSlug) }>View Selected Work</a>
+					}
+					if data.ContactSlug != "" {
+						<a class="btn btn-secondary" href={ templ.SafeURL("#" + data.ContactSlug) }>Get in Touch</a>
+					}
+					if data.Profile.ResumePath != "" {
+						<a class="btn btn-secondary" href="/resume.pdf" target="_blank" rel="noopener">Resume (PDF) &nearr;</a>
+					}
+				</div>
+				<div class="hero-meta">
+					if data.Profile.Location != "" {
+						<span>{ data.Profile.Location }</span>
+					}
+					for _, link := range data.Profile.Links {
+						@SocialLinkAnchor(link, true)
+					}
+				</div>
+			</div>
+			<div class="portrait-frame">
+				<img src={ portraitURL(data.Profile) } alt={ data.Profile.Name + " portrait" }/>
+				<div class="portrait-caption">
+					<span>{ data.Profile.Name }</span>
+					<span>{ data.Profile.Location }</span>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ ImpactSection(rs RenderableSection, metrics []store.ImpactMetric) {
+	<section id={ rs.Section.Slug } class="impact-section" aria-label={ rs.Section.Title }>
+		<div class="container">
+			<div class="impact-grid">
+				for _, m := range metrics {
+					<div class="impact-card">
+						<div class="impact-value">{ m.Value }</div>
+						<div class="impact-label">{ m.Label }</div>
+						if m.Detail != "" {
+							<p class="impact-detail">{ m.Detail }</p>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+templ AboutSection(rs RenderableSection, profile store.Profile) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			<div class="about-grid">
+				<div class="prose">
+					@templ.Raw(markdown.Render(profile.BioMD))
+				</div>
+				<div class="values-grid">
+					for idx, v := range profile.Values {
+						<article class="value-card">
+							<div class="value-card-header">
+								<span class="value-index">{ fmt.Sprintf("%02d", idx+1) }</span>
+								<h3 class="value-title">{ v.Title }</h3>
+							</div>
+							<p class="value-desc">{ v.Description }</p>
+						</article>
+					}
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ ExperienceSection(rs RenderableSection, items []store.TimelineItem) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			if work := filterTimelineByCategory(items, "experience"); len(work) > 0 {
+				<h3 class="timeline-group-heading">Work Experience</h3>
+				<div class="timeline-stack">
+					for _, it := range work {
+						@TimelineCard(it)
+					}
+				</div>
+			}
+			if edu := filterTimelineByCategory(items, "education"); len(edu) > 0 {
+				<h3 class="timeline-group-heading">Education</h3>
+				<div class="timeline-stack">
+					for _, it := range edu {
+						@TimelineCard(it)
+					}
+				</div>
+			}
+		</div>
+	</section>
+}
+
+templ TimelineCard(it store.TimelineItem) {
+	<article class="timeline-card">
+		<div class="timeline-header">
+			<h4 class="timeline-role">{ it.Title }</h4>
+			<span class="timeline-time">{ it.Timeframe }</span>
+		</div>
+		<div class="timeline-org">
+			{ it.Organization }
+			if it.Location != "" {
+				· { it.Location }
+			}
+		</div>
+		if strings.TrimSpace(it.HighlightsMD) != "" {
+			<div class="timeline-highlights prose">
+				@templ.Raw(markdown.Render(it.HighlightsMD))
+			</div>
+		}
+	</article>
+}
+
+templ SkillsSection(rs RenderableSection, groups []store.SkillGroup, creds []store.Credential) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			<div class="skills-layout">
+				<div class="skill-groups-grid">
+					for _, g := range groups {
+						<div class="skill-group-card">
+							<h3 class="skill-group-title">{ g.Name }</h3>
+							<div class="tag-list" style="margin-bottom:0;">
+								for _, sk := range g.Skills {
+									<span class="tag-badge">{ sk }</span>
+								}
+							</div>
+						</div>
+					}
+				</div>
+				if len(creds) > 0 {
+					<div class="credentials-panel">
+						<h3 class="timeline-group-heading" style="margin-top:0;">Certifications &amp; Degrees</h3>
+						for _, c := range creds {
+							<div class="credential-card">
+								<div class="credential-title">
+									if c.URL != "" {
+										<a href={ templ.SafeURL(c.URL) } target="_blank" rel="noopener noreferrer">{ c.Title } &nearr;</a>
+									} else {
+										{ c.Title }
+									}
+								</div>
+								<div class="credential-meta">
+									{ c.Issuer }
+									if c.Timeframe != "" {
+										· { c.Timeframe }
+									}
+								</div>
+							</div>
+						}
+					</div>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+templ ProjectsSection(rs RenderableSection, grid ProjectsGridData) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			@ProjectsGrid(grid)
+		</div>
+	</section>
+}
+
+templ WritingSection(rs RenderableSection, posts []store.WritingPost) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			if len(posts) == 0 {
+				<p class="prose">No published articles or research notes yet.</p>
+			} else {
+				<div class="writing-list">
+					for _, wp := range posts {
+						<article class="writing-card">
+							<div class="project-meta" style="margin-bottom:0.25rem;">
+								<span>{ wp.Category }</span>
+								<span>{ wp.PublishedDate }</span>
+							</div>
+							<h3 class="writing-title">
+								<a
+									href={ templ.SafeURL("/writing/" + wp.Slug) }
+									hx-get={ "/writing/" + wp.Slug }
+									hx-target="#main-content"
+									hx-swap="innerHTML show:window:top"
+									hx-push-url="true"
+								>
+									{ wp.Title }
+								</a>
+							</h3>
+							<p class="project-summary" style="margin-bottom:0.9rem;">{ wp.Summary }</p>
+							<div style="display:flex; gap:1.25rem; align-items:center; flex-wrap:wrap;">
+								<a
+									class="project-card-link"
+									href={ templ.SafeURL("/writing/" + wp.Slug) }
+									hx-get={ "/writing/" + wp.Slug }
+									hx-target="#main-content"
+									hx-swap="innerHTML show:window:top"
+									hx-push-url="true"
+								>
+									Read note &rarr;
+								</a>
+								if wp.ExternalURL != "" {
+									<a class="project-card-link" href={ templ.SafeURL(wp.ExternalURL) } target="_blank" rel="noopener noreferrer">
+										External publication &nearr;
+									</a>
+								}
+							</div>
+						</article>
+					}
+				</div>
+			}
+		</div>
+	</section>
+}
+
+templ SpeakingSection(rs RenderableSection, items []store.SpeakingItem) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			<div class="speaking-grid">
+				for _, sp := range items {
+					<article class="speaking-card">
+						<div class="project-meta" style="margin-bottom:0;">
+							if sp.Badge != "" {
+								<span class="featured-badge">{ sp.Badge }</span>
+							} else {
+								<span></span>
+							}
+							<span>{ sp.Timeframe }</span>
+						</div>
+						<h3 class="speaking-title">
+							if sp.URL != "" {
+								<a href={ templ.SafeURL(sp.URL) } target="_blank" rel="noopener noreferrer">{ sp.Title } &nearr;</a>
+							} else {
+								{ sp.Title }
+							}
+						</h3>
+						<div class="mono" style="font-size:0.78rem; color:var(--text-muted); margin-bottom:0.75rem;">
+							{ sp.Organization }
+							if sp.Location != "" {
+								· { sp.Location }
+							}
+						</div>
+						<p class="project-summary" style="margin-bottom:0;">{ sp.Summary }</p>
+					</article>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+templ TestimonialsSection(rs RenderableSection, items []store.Testimonial) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			<div class="testimonials-grid">
+				for _, t := range items {
+					<blockquote class="testimonial-card">
+						<p class="testimonial-quote">&ldquo;{ t.Quote }&rdquo;</p>
+						<footer class="testimonial-author">
+							<strong style="color:var(--text);">{ t.AuthorName }</strong>
+							if t.AuthorRole != "" {
+								<div>{ t.AuthorRole }</div>
+							}
+						</footer>
+					</blockquote>
+				}
+			</div>
+		</div>
+	</section>
+}
+
+templ ContactSection(rs RenderableSection, profile store.Profile, contact ContactFormState) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			<div class="contact-grid">
+				<div>
+					<p class="prose">
+						Whether you're hiring for a technical implementation or engineering role, want to discuss enterprise integrations and systems architecture, or have an interesting project in mind—send a note directly here.
+					</p>
+					<div class="hero-meta" style="margin-top:1.5rem;">
+						for _, link := range profile.Links {
+							@SocialLinkAnchor(link, true)
+						}
+					</div>
+				</div>
+				<div class="form-card" id="contact-form-container">
+					@ContactForm(contact)
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ CustomMarkdownSection(rs RenderableSection) {
+	<section id={ rs.Section.Slug } class="section">
+		<div class="container">
+			@SectionHeading(rs)
+			<div class="prose">
+				@templ.Raw(markdown.Render(rs.Section.BodyMD))
+			</div>
+		</div>
+	</section>
+}
+
+templ ProjectsGrid(grid ProjectsGridData) {
+	<div id="projects-grid-container">
+		if grid.TotalCount > 0 {
+			<nav class="tag-filter" aria-label="Filter projects">
+				<a
+					href={ templ.SafeURL("/#" + projectsAnchor(grid.SectionSlug)) }
+					class={ "tag-pill", templ.KV("active", grid.ActiveTag == "" && !grid.FeaturedOnly) }
+					if grid.ActiveTag == "" && !grid.FeaturedOnly {
+						aria-current="true"
+					}
+					hx-get="/projects"
+					hx-target="#projects-grid-container"
+					hx-swap="outerHTML"
+				>
+					All ({ fmt.Sprintf("%d", grid.TotalCount) })
+				</a>
+				if grid.FeaturedCount > 0 && grid.FeaturedCount < grid.TotalCount {
+					<a
+						href={ templ.SafeURL("/?featured=1#" + projectsAnchor(grid.SectionSlug)) }
+						class={ "tag-pill", templ.KV("active", grid.FeaturedOnly) }
+						if grid.FeaturedOnly {
+							aria-current="true"
+						}
+						hx-get="/projects?featured=1"
+						hx-target="#projects-grid-container"
+						hx-swap="outerHTML"
+					>
+						Featured ({ fmt.Sprintf("%d", grid.FeaturedCount) })
+					</a>
+				}
+				for _, tag := range grid.Tags {
+					<a
+						href={ templ.SafeURL(tagPageHref(tag, grid.SectionSlug)) }
+						class={ "tag-pill", templ.KV("active", grid.ActiveTag == tag) }
+						if grid.ActiveTag == tag {
+							aria-current="true"
+						}
+						hx-get={ tagHXGet(tag) }
+						hx-target="#projects-grid-container"
+						hx-swap="outerHTML"
+					>
+						{ tag }
+					</a>
+				}
+			</nav>
+		}
+		if len(grid.Projects) == 0 {
+			<p class="prose">No projects match this filter yet.</p>
+		} else {
+			<div class="projects-grid">
+				for _, p := range grid.Projects {
+					<article class={ "project-card", templ.KV("featured", p.Featured) }>
+						if p.CoverImagePath != "" {
+							<img class="project-thumb" src={ p.CoverImagePath } alt={ p.Title } loading="lazy"/>
+						}
+						<div class="project-card-body">
+							<div class="project-meta">
+								<span>{ p.Role }</span>
+								<span style="display:inline-flex; align-items:center; gap:0.45rem;">
+									if p.Featured {
+										<span class="featured-badge">Featured</span>
+									}
+									<span>{ p.Timeframe }</span>
+								</span>
+							</div>
+							<h3 class="project-title">
+								<a
+									href={ templ.SafeURL("/projects/" + p.Slug) }
+									hx-get={ "/projects/" + p.Slug }
+									hx-target="#main-content"
+									hx-swap="innerHTML show:window:top"
+									hx-push-url="true"
+								>
+									{ p.Title }
+								</a>
+							</h3>
+							<p class="project-summary">{ p.Summary }</p>
+							if len(p.Tags) > 0 {
+								<div class="tag-list">
+									for _, t := range p.Tags {
+										<span class="tag-badge">{ t }</span>
+									}
+								</div>
+							}
+							<a
+								class="project-card-link"
+								href={ templ.SafeURL("/projects/" + p.Slug) }
+								hx-get={ "/projects/" + p.Slug }
+								hx-target="#main-content"
+								hx-swap="innerHTML show:window:top"
+								hx-push-url="true"
+							>
+								Read case study &rarr;
+							</a>
+						</div>
+					</article>
+				}
+			</div>
+		}
+	</div>
+}
+
+templ ContactForm(state ContactFormState) {
+	if state.Success {
+		<div class="alert alert-success" role="status" aria-live="polite">
+			<strong>Message received.</strong> Thank you for reaching out—I'll review your note and reply soon.
+		</div>
+	}
+	if state.Error != "" {
+		<div class="alert alert-error" role="alert" aria-live="polite">
+			{ state.Error }
+		</div>
+	}
+	<form
+		method="POST"
+		action="/contact"
+		hx-post="/contact"
+		hx-target="#contact-form-container"
+		hx-swap="innerHTML"
+		hx-disabled-elt="find button[type='submit']"
+	>
+		<div class="hp-field" aria-hidden="true">
+			<label for="website">Website</label>
+			<input type="text" id="website" name="website" tabindex="-1" autocomplete="off"/>
+		</div>
+		<div class="form-row">
+			<div class="form-group">
+				<label class="form-label" for="contact-name">Name *</label>
+				<input class="form-input" id="contact-name" name="name" type="text" required maxlength="120" value={ state.Name } placeholder="Jane Doe"/>
+			</div>
+			<div class="form-group">
+				<label class="form-label" for="contact-email">Email *</label>
+				<input class="form-input" id="contact-email" name="email" type="email" required maxlength="200" value={ state.Email } placeholder="jane@company.com"/>
+			</div>
+		</div>
+		<div class="form-group">
+			<label class="form-label" for="contact-subject">Subject</label>
+			<input class="form-input" id="contact-subject" name="subject" type="text" maxlength="200" value={ state.Subject } placeholder="Role inquiry, collaboration, or hello"/>
+		</div>
+		<div class="form-group">
+			<label class="form-label" for="contact-message">Message *</label>
+			<textarea class="form-textarea" id="contact-message" name="message" required maxlength="5000" placeholder="Tell me a bit about what you're working on...">{ state.Message }</textarea>
+		</div>
+		<button type="submit" class="btn btn-primary">
+			<span>Send Message</span>
+			<span class="htmx-indicator" aria-hidden="true">· Sending...</span>
+		</button>
+	</form>
+}

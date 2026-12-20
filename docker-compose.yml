@@ -1,0 +1,48 @@
+name: personal-landing-page
+
+x-base: &base
+  build: .
+  restart: unless-stopped
+  env_file:
+    - .env
+  ports:
+    - "${PORT:-8080}:${PORT:-8080}"
+
+services:
+  # 1) Local host directory mode (bind-mounts DATA_DIR from .env)
+  local:
+    <<: *base
+    profiles: ["local"]
+    user: "1000:1000"
+    environment:
+      - DATA_DIR=/data
+      - LITESTREAM_GCS_BUCKET= # Force Litestream off in local folder mode
+    volumes:
+      - ${DATA_DIR:-./data}:/data
+
+  # 2) Isolated Docker named-volume mode (runs as image's default appuser)
+  volume:
+    <<: *base
+    profiles: ["volume"]
+    environment:
+      - DATA_DIR=/data
+      - LITESTREAM_GCS_BUCKET=
+    volumes:
+      - landing_page_data:/data
+
+  # 3) Local Cloud Run + Litestream emulation (ephemeral RAM /data + GCS sync)
+  # Uses UID 1000 so ~/.config/gcloud/application_default_credentials.json (0600) is readable.
+  cloudrun:
+    <<: *base
+    profiles: ["cloudrun"]
+    user: "1000:1000"
+    environment:
+      - DATA_DIR=/data
+      - GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcloud/application_default_credentials.json
+    tmpfs:
+      - /data:uid=1000,gid=1000
+    volumes:
+      - ${HOME}/.config/gcloud:/tmp/gcloud:ro
+
+volumes:
+  landing_page_data:

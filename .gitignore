@@ -1,0 +1,49 @@
+# Compiled Go binaries & build artifacts
+/bin/
+/server
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Go test, coverage & local workspace files
+*.test
+*.out
+coverage.*
+go.work
+go.work.sum
+/tmp/
+
+# a-h/templ dev-mode live-reload artifacts (keep *_templ.go tracked)
+*_templ.txt
+
+# Local runtime data, backups & SQLite / Litestream files
+/data/
+/backup/
+/backups/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*-litestream/
+
+# Environment variables & secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*service-account*.json
+*credentials*.json
+
+# Editor & OS metadata
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+.idea/
+.vscode/

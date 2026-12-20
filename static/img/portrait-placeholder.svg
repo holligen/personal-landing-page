@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 720" fill="none">
+  <rect width="600" height="720" fill="#EAE6DF"/>
+  <path d="M0 120H600M0 240H600M0 360H600M0 480H600M0 600H600M120 0V720M240 0V720M360 0V720M480 0V720" stroke="#D9D3C8" stroke-width="1"/>
+  <circle cx="300" cy="265" r="88" fill="#CFC8BC"/>
+  <path d="M148 560C158 456 220 400 300 400C380 400 442 456 452 560" fill="#CFC8BC"/>
+  <rect x="28" y="28" width="544" height="664" stroke="#B7AEA0" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <text x="300" y="646" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" letter-spacing="2" fill="#6F695F">UPLOAD PORTRAIT IN /ADMIN</text>
+</svg>

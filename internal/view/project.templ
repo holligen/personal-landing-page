@@ -1,0 +1,174 @@
+package view
+
+import (
+	"github.com/holligen/personal-landing-page/internal/markdown"
+	"github.com/holligen/personal-landing-page/internal/store"
+)
+
+templ ProjectPage(profile store.Profile, navItems []NavItem, project store.Project) {
+	@BaseLayout(project.Title+" — "+profile.Name, project.Summary, profile, navItems) {
+		@ProjectFragment(project)
+	}
+}
+
+templ ProjectPartial(profile store.Profile, project store.Project) {
+	<title>{ project.Title + " — " + profile.Name }</title>
+	@ProjectFragment(project)
+}
+
+templ ProjectFragment(project store.Project) {
+	<article class="case-study">
+		<div class="container">
+			<a
+				class="back-link"
+				href="/#projects"
+				hx-get="/"
+				hx-target="#main-content"
+				hx-swap="innerHTML show:window:top"
+				hx-push-url="true"
+			>
+				&larr; Back to all work
+			</a>
+			<header class="case-header">
+				<p class="section-kicker">
+					Case Study
+					if project.Featured {
+						· Featured
+					}
+				</p>
+				<h1 class="case-title">{ project.Title }</h1>
+				<p class="case-summary">{ project.Summary }</p>
+				if len(project.Tags) > 0 {
+					<div class="tag-list">
+						for _, t := range project.Tags {
+							<span class="tag-badge">{ t }</span>
+						}
+					</div>
+				}
+			</header>
+			<div class="case-meta-grid">
+				if project.Role != "" {
+					<div>
+						<span class="meta-label">Role</span>
+						<span class="meta-value">{ project.Role }</span>
+					</div>
+				}
+				if project.Timeframe != "" {
+					<div>
+						<span class="meta-label">Timeframe</span>
+						<span class="meta-value">{ project.Timeframe }</span>
+					</div>
+				}
+				if project.LiveURL != "" {
+					<div>
+						<span class="meta-label">Live Site</span>
+						<a class="meta-value" href={ templ.SafeURL(project.LiveURL) } target="_blank" rel="noopener noreferrer">Visit &nearr;</a>
+					</div>
+				}
+				if project.RepoURL != "" {
+					<div>
+						<span class="meta-label">Source</span>
+						<a class="meta-value" href={ templ.SafeURL(project.RepoURL) } target="_blank" rel="noopener noreferrer">Repository &nearr;</a>
+					</div>
+				}
+			</div>
+			if project.CoverImagePath != "" {
+				<img class="case-cover" src={ project.CoverImagePath } alt={ project.Title }/>
+			}
+			<div class="prose">
+				@templ.Raw(markdown.Render(project.BodyMD))
+			</div>
+		</div>
+	</article>
+}
+
+templ WritingPage(profile store.Profile, navItems []NavItem, post store.WritingPost) {
+	@BaseLayout(post.Title+" — "+profile.Name, post.Summary, profile, navItems) {
+		@WritingFragment(post)
+	}
+}
+
+templ WritingPartial(profile store.Profile, post store.WritingPost) {
+	<title>{ post.Title + " — " + profile.Name }</title>
+	@WritingFragment(post)
+}
+
+templ WritingFragment(post store.WritingPost) {
+	<article class="case-study">
+		<div class="container">
+			<a
+				class="back-link"
+				href="/#writing"
+				hx-get="/"
+				hx-target="#main-content"
+				hx-swap="innerHTML show:window:top"
+				hx-push-url="true"
+			>
+				&larr; Back to home
+			</a>
+			<header class="case-header">
+				<p class="section-kicker">
+					if post.Category != "" {
+						{ post.Category }
+					} else {
+						Writing &amp; Research
+					}
+				</p>
+				<h1 class="case-title">{ post.Title }</h1>
+				<p class="case-summary">{ post.Summary }</p>
+			</header>
+			if post.PublishedDate != "" || post.ExternalURL != "" {
+				<div class="case-meta-grid">
+					if post.PublishedDate != "" {
+						<div>
+							<span class="meta-label">Published</span>
+							<span class="meta-value">{ post.PublishedDate }</span>
+						</div>
+					}
+					if post.ExternalURL != "" {
+						<div>
+							<span class="meta-label">External Publication / Thesis</span>
+							<a class="meta-value" href={ templ.SafeURL(post.ExternalURL) } target="_blank" rel="noopener noreferrer">Open Document &nearr;</a>
+						</div>
+					}
+				</div>
+			}
+			<div class="prose">
+				@templ.Raw(markdown.Render(post.BodyMD))
+			</div>
+		</div>
+	</article>
+}
+
+templ NotFoundPage(profile store.Profile, navItems []NavItem) {
+	@BaseLayout("Page Not Found — "+profile.Name, "The requested page could not be found.", profile, navItems) {
+		@NotFoundFragment()
+	}
+}
+
+templ NotFoundPartial(profile store.Profile) {
+	<title>{ "Page Not Found — " + profile.Name }</title>
+	@NotFoundFragment()
+}
+
+templ NotFoundFragment() {
+	<section class="not-found">
+		<div class="container">
+			<p class="section-kicker">Error 404</p>
+			<h1 class="not-found-title">Page not found</h1>
+			<p class="prose" style="margin:0 auto 2rem;">
+				The page or case study you're looking for doesn't exist or may have moved.
+			</p>
+			<a
+				class="btn btn-primary"
+				href="/"
+				hx-get="/"
+				hx-target="#main-content"
+				hx-swap="innerHTML show:window:top"
+				hx-push-url="true"
+			>
+				&larr; Return Home
+			</a>
+		</div>
+	</section>
+}
