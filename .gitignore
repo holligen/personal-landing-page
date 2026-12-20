@@ -29,6 +29,7 @@ go.work.sum
 *.sqlite
 *.sqlite3
 *-litestream/
+cloud_deploy.sh
 
 # Environment variables & secrets (keep .env.example tracked)
 .env

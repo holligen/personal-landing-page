@@ -10,7 +10,7 @@ COPY . .
 RUN go tool templ generate && \
     CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
-FROM litestream/litestream:0.3.13 AS litestream
+FROM litestream/litestream:0.5.21 AS litestream
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata && \

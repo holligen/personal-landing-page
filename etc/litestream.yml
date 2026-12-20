@@ -2,12 +2,14 @@
 # Active only when LITESTREAM_GCS_BUCKET is set (see scripts/entrypoint.sh).
 # Uses Google Cloud Application Default Credentials (Cloud Run IAM service account).
 
+snapshot:
+  interval: 6h
+  retention: 24h
+
 dbs:
   - path: ${DATA_DIR}/site.db
-    replicas:
-      - type: gcs
-        bucket: ${LITESTREAM_GCS_BUCKET}
-        path: ${LITESTREAM_GCS_PATH}
-        sync-interval: 1s
-        snapshot-interval: 6h
-        retention: 24h
+    replica:
+      type: gs
+      bucket: ${LITESTREAM_GCS_BUCKET}
+      path: ${LITESTREAM_GCS_PATH}
+      sync-interval: 1s
