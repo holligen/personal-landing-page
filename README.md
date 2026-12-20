@@ -4,6 +4,8 @@ A single-binary personal website and lightweight content management system built
 
 Designed with an editorial + technical aesthetic, the site compiles templates and static assets directly into one zero-CGO executable—requiring no Node.js toolchain, no external database server, and no client-side SPA framework.
 
+See example: **[My Website](https://www.noahholliger.dev)**
+
 ---
 
 ## Features
