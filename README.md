@@ -6,6 +6,8 @@ Designed with an editorial + technical aesthetic, the site compiles templates an
 
 See example: **[My Website](https://www.noahholliger.dev)**
 
+**Notice:** This repo contains agentically developed code (models Gemini Neon and Gemini Carbon with Antigravity harness)
+
 ---
 
 ## Features
