@@ -527,7 +527,7 @@ func (h *Handler) handleResumeServe(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/pdf")
 	w.Header().Set("Content-Disposition", `inline; filename="resume.pdf"`)
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "public, no-cache")
 	if u.SHA256 != "" {
 		w.Header().Set("ETag", `"`+u.SHA256+`"`)
 	}
