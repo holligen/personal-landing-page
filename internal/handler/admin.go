@@ -407,7 +407,14 @@ func (h *Handler) handleAdminProjectDelete(w http.ResponseWriter, r *http.Reques
 
 func (h *Handler) handleAdminMarkdownPreview(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
-	htmlOut := markdown.Render(r.FormValue("body_md"))
+	src := r.FormValue("body_md")
+	if src == "" {
+		src = r.FormValue("highlights_md")
+	}
+	if src == "" {
+		src = r.FormValue("bio_md")
+	}
+	htmlOut := markdown.Render(src)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(htmlOut))
 }
